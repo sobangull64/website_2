@@ -43,8 +43,8 @@ const steps = [
   ['Design', 'Canva graphics, CapCut reels and captions.'],
   ['Publish', 'Posts go out on time, then we look at the response.']
 ];
-// The four sides of the opening cube, in the order they turn to the front (pictures are in index.html)
-const sides = ['Social media manager and designer', 'Eyesential Eyewear, offer post', 'If the Queen had Instagram, cover', 'Eyesential Eyewear, question post'];
+// The opening: these four posts form out of the squares when the visitor scrolls
+const posts = ['eyesential-summer.jpg', 'city42-news.jpg', 'queen-cover.jpg', 'eyesential-choice.jpg'];
 
 // ---------- Lettering stretched to fill its box ----------
 const fit = s => {
@@ -61,26 +61,86 @@ all('.torn').forEach((s, n) => {
 });
 
 // ---------- Hero ----------
-const stage = $('cube').closest('.stage'), cube = $('cube'), faces = all('.face:not(.top)', cube), names = all('.name svg'), core = $('core');
-const eye = { x: 0, y: 0, tx: 0, ty: 0 }; // where the mouse is, eased
-let enter = 0; // the intro starts with the cube small and turned away
+// The photo is cut into a 46 x 67 grid of squares. They fly in to build it, scatter on scroll, then land again as four posts.
+// Which grid squares contain the person (1 bit each); redo this if portrait-cut.webp is ever replaced
+const COLS = 46, ROWS = 67, SIDE = 18;
+const mask = '000000000000000000000000000001e00000000003f8000000000ffc000000001ffe000000001ffe000000003fff000000007fff000000007fff800000007fff800000007fff800000007fff80000000ffff80000000ffffc0000000ffffc0000000ffffc0000000ffffc0000000ffffc0000000ffffc0000000ffffc0000000ffffe0000003ffffe000001ffffff000001ffffffc00003fffffff00003fffffff80003fffffff80003fffffff80007fffffff80007fffffff80007fffffffc000ffffffffc000ffffffffc000ffffffffc000ffffffffe000ffffffffe001ffffffffe001ffffffffe001ffffffffe001ffffffffe001fffffffff003fffffffff003fffffffff003fffffffff003fffffffff803fffffffff801fffffffff801fffffffff0007ffffffff0003ffffffff0001ffffffff0000ffffffff0001fffffffe0001fffffffe0001fffffffc0003fffffffc0003fffffffc0007fffffff80007fffffff80007fffffff8000ffffffff8000ffffffff8001ffffffffc001ffffffffc000ffffffffc0003fffffff80';
+const canvas = $('bits'), pen = canvas.getContext('2d'), upright = matchMedia('(max-width:860px) and (orientation:portrait)');
+const tint = ['#ff2a3b', '#ff2a3b', '#e6e6e6', '#8c8c8c', '#3a3a3a'], rnd = Math.random, ease = k => k * k * (3 - 2 * k);
+const mouse = { x: 0, y: 0, on: 0, to: 0 }; // squares move away from the mouse or finger
+let enter = 0; // stays high while the intro covers the screen
 let time = 0; // seconds of idle motion, stops with the Pause motion button
-const ease = k => k * k * (3 - 2 * k);
-function hero(p) {
-  // One full turn over the first 70%, resting on each side, then the cube opens
-  const t = clamp(p / .7) * 4, i = Math.min(3, Math.floor(t)), turn = i + ease(clamp((t - i - .25) / .75));
-  const open = ease(clamp((p - .7) / .2)), rest = innerWidth <= 860 ? 20 : 26;
-  const yaw = rest - turn * 90 + Math.sin(time * .7) * 7 + eye.x * 24 - enter * 320;
-  cube.style.transform = `scale3d(${Array(3).fill(1 - enter * .85).join()}) rotateX(${-17 + Math.sin(time * .5) * 3 - eye.y * 16}deg) rotateY(${yaw}deg)`;
-  stage.style.setProperty('--o', open);
-  // Sides darken as they turn away from the front
-  faces.forEach((f, n) => f.style.setProperty('--dark', .62 * (1 - Math.max(0, Math.cos((yaw + n * 90) * Math.PI / 180)))));
-  cube.style.opacity = 1 - clamp((open - .45) / .5); cube.style.visibility = open > .96 ? 'hidden' : '';
-  names.forEach((s, n) => { s.style.transform = `translateX(${(n ? 1 : -1) * open * 110}vw)`; });
-  const c = clamp((open - .5) / .5); core.style.opacity = c; core.style.transform = `scale(${.6 + c * .4})`;
-  $('hint').style.opacity = 1 - clamp(p * 12); $('which').style.opacity = 1 - clamp(open * 4);
-  const label = sides[Math.round(turn) % 4]; if ($('which').textContent !== label) $('which').textContent = label;
+let build = 0; // 0 to 1 while the photo assembles
+let L = null, ready = false; // sizes for this screen, and whether the pictures have loaded
+const bits = [];
+for (let r = 0; r < ROWS; r++) {
+  const row = parseInt(mask.substr(r * 12, 12), 16);
+  for (let c = 0; c < COLS; c++) if (Math.floor(row / 2 ** (COLS - 1 - c)) % 2) bits.push({ c, r, late: rnd() * .5 + (1 - r / ROWS) * .5, wait: rnd(), hue: tint[rnd() * 5 | 0], ang: rnd() * 6.28, sx: rnd(), sy: rnd(), big: .5 + rnd() * 1.3, spin: rnd() * 6.28, slot: -1 });
 }
+// Hand out the places in the four posts at random, so squares cross the screen to reach them
+bits.map(b => b).sort(() => rnd() - .5).slice(0, 4 * SIDE * SIDE).forEach((b, n) => { b.slot = n; });
+const dust = Array.from({ length: 46 }, () => ({ x: rnd(), y: rnd(), s: .3 + rnd() * .7, v: .03 + rnd() * .05, hue: tint[rnd() * 5 | 0], w: rnd() * 6.28 }));
+const photo = new Image(), postPics = posts.map(() => new Image());
+photo.src = 'img/portrait-cut.webp'; postPics.forEach((im, i) => { im.src = `img/${posts[i]}`; });
+Promise.all([photo, ...postPics].map(im => im.decode().catch(() => {}))).then(() => { ready = true; ask(); });
+// Pictures are drawn once at their exact size, then copied square by square: sharp and quick
+function sheet(im, w, h) {
+  const s = document.createElement('canvas'); s.width = w; s.height = h;
+  const k = Math.max(w / im.naturalWidth, h / im.naturalHeight) || 0, g = s.getContext('2d'); g.imageSmoothingQuality = 'high';
+  if (k) g.drawImage(im, (w - im.naturalWidth * k) / 2, 0, im.naturalWidth * k, im.naturalHeight * k);
+  return s;
+}
+function layout() {
+  const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(canvas.clientWidth * dpr), H = Math.round(canvas.clientHeight * dpr);
+  if (L && L.W === W && L.H === H) return;
+  canvas.width = W; canvas.height = H;
+  const tall = upright.matches, cell = Math.max(2, Math.floor(Math.min(H * (tall ? .56 : .9) / ROWS, W * (tall ? .98 : .46) / COLS)));
+  const px = Math.round(W * (tall ? .5 : .74) - cell * COLS / 2), py = H - cell * ROWS;
+  const q = Math.max(2, Math.floor(Math.min(W * (tall ? .4 : .2), H * (tall ? .24 : .42)) / SIDE)), size = q * SIDE, gap = Math.round(W * (tall ? .04 : .02));
+  const across = tall ? 2 : 4, down = 4 / across, ox = Math.round((W - across * size - (across - 1) * gap) / 2), oy = Math.round(H * (tall ? .67 : .66) - (down * size + (down - 1) * gap) / 2);
+  L = { W, H, dpr, cell, px, py, q, size, spots: posts.map((_, i) => [ox + (i % across) * (size + gap), oy + Math.floor(i / across) * (size + gap)]), face: sheet(photo, cell * COLS, cell * ROWS), tiles: postPics.map(im => sheet(im, size, size)) };
+}
+function paint(out, back) {
+  layout(); pen.clearRect(0, 0, L.W, L.H); if (!ready) { L = null; return; }
+  const { W, H, dpr, cell, px, py, q, size, spots, face, tiles } = L, R = 105 * dpr, pushing = mouse.on > .01, mx = mouse.x * dpr, my = mouse.y * dpr;
+  for (const d of dust) {
+    const y = ((d.y - time * d.v) % 1 + 1) % 1, s = d.s * cell;
+    pen.globalAlpha = Math.min(1, build * 2) * Math.sin(y * Math.PI) * .8; pen.fillStyle = d.hue; pen.fillRect(d.x * W + Math.sin(time * .8 + d.w) * 14 * dpr, y * H, s, s);
+  }
+  pen.globalAlpha = 1;
+  if (!pushing && build >= 1 && out <= 0) { pen.drawImage(face, px, py); return; }
+  if (!pushing && back >= 1) { tiles.forEach((t, i) => pen.drawImage(t, ...spots[i])); return; }
+  for (const b of bits) {
+    const inn = 1 - (1 - clamp(build * 1.7 - b.late * .7)) ** 3, go = ease(clamp(out * 1.6 - b.wait * .6)), land = ease(clamp(back * 1.6 - b.wait * .6));
+    if (inn <= 0 || (b.slot < 0 && land >= 1)) continue;
+    let x = px + b.c * cell, y = py + b.r * cell, s = cell, a = 1, src = face, u = b.c * cell, v = b.r * cell, n = cell;
+    if (inn < 1) { const far = (1 - inn) * Math.max(W, H) * .75, t = b.ang + (1 - inn) * 1.6; x += Math.cos(t) * far; y += Math.sin(t) * far; s *= 1 + (1 - inn) * b.big; a = clamp((inn - .9) * 10); }
+    if (go > 0) {
+      const fx = b.sx * W + Math.sin(time * .7 + b.spin) * 16 * dpr, fy = b.sy * H + Math.cos(time * .6 + b.spin) * 16 * dpr;
+      x += (fx - x) * go; y += (fy - y) * go; s += (cell * b.big - s) * go; a = Math.min(a, 1 - clamp(go * 5));
+      if (land > 0 && b.slot >= 0) {
+        const i = Math.floor(b.slot / (SIDE * SIDE)), k = b.slot % (SIDE * SIDE); u = (k % SIDE) * q; v = Math.floor(k / SIDE) * q; n = q; src = tiles[i];
+        x += (spots[i][0] + u - x) * land; y += (spots[i][1] + v - y) * land; s += (q - s) * land; a = clamp((land - .85) / .15);
+      }
+    }
+    if (pushing) { const dx = x + s / 2 - mx, dy = y + s / 2 - my, d = Math.hypot(dx, dy); if (d < R) { const f = (1 - d / R) ** 2 * 70 * dpr * mouse.on / (d || 1); x += dx * f; y += dy * f; } }
+    // Square edges are rounded together so neighbours never leave a gap
+    const x0 = Math.round(x), y0 = Math.round(y), z = Math.max(1, Math.round(s));
+    if (a < 1) { pen.globalAlpha = b.slot < 0 ? 1 - land : 1; pen.fillStyle = b.hue; pen.fillRect(x0, y0, z, z); }
+    if (a > 0) { pen.globalAlpha = a; pen.drawImage(src, u, v, n, n, x0, y0, z, z); }
+  }
+  pen.globalAlpha = 1;
+}
+function hero(p) {
+  if (!moving()) build = 1; // paused or reduced motion: show the finished photo
+  const out = clamp((p - .06) / .34), back = clamp((p - .4) / .36), away = ease(clamp((p - .06) / .26)), text = ease(clamp((p - .6) / .2)), grow = ease(clamp(build * 1.5));
+  paint(out, back);
+  $('disc').style.transform = `scale(${grow * (1 - away) * (1 + Math.sin(time * 1.1) * .015)})`;
+  [...$('names').children].forEach((s, n) => { s.style.transform = `translateX(${-(away + (1 - ease(clamp(build * 2 - .3 - n * .25)))) * 115}vw)`; });
+  core.style.opacity = text; core.style.transform = `translateY(${(1 - text) * 50}px)`;
+  $('hint').style.opacity = Math.min(clamp(build * 4 - 3), 1 - clamp(p * 12));
+}
+const core = $('core');
 
 // ---------- Experience ----------
 $('rows').innerHTML = roles.map((x, i) => `<button data-i="${i}"><span class="m">0${i + 1}</span><b>${x.r}</b><span class="m o">${x.o}</span><span class="m">${x.d}</span></button>`).join('');
@@ -249,9 +309,12 @@ if (!calm) {
     el.classList.add('rv', kind, 'pre'); seen.observe(el);
   }));
 
-  // Mouse: turn the cube, tilt cards and the current post
+  // Squares in the opening move away from the mouse or finger, and return when it stops
+  let quiet; const poke = e => { const top = $('top').getBoundingClientRect(); if (top.bottom < innerHeight) return; mouse.x = e.clientX; mouse.y = e.clientY; mouse.to = 1; clearTimeout(quiet); quiet = setTimeout(() => { mouse.to = 0; }, 700); };
+  addEventListener('pointermove', poke, { passive: true }); addEventListener('pointerdown', poke, { passive: true });
+
+  // Mouse: tilt cards and the current post
   if (matchMedia('(hover:hover)').matches) {
-    addEventListener('pointermove', e => { eye.tx = e.clientX / innerWidth - .5; eye.ty = e.clientY / innerHeight - .5; }, { passive: true });
     all('.edu article, .show img').forEach(el => {
       el.addEventListener('pointermove', e => {
         if (!moving()) return;
@@ -262,7 +325,7 @@ if (!calm) {
     });
   }
 
-  // Idle loop: the cube sways, big text bands speed up and lean with the scroll
+  // Idle loop: the opening squares drift, big text bands speed up and lean with the scroll
   const bands = all('.marq div'), badge = document.querySelector('.mid b');
   // Anything off screen is left alone
   const onScreen = new Set(), watch = new IntersectionObserver(l => l.forEach(e => { onScreen[e.isIntersecting ? 'add' : 'delete'](e.target); e.target.classList.toggle('off', !e.isIntersecting); }));
@@ -273,7 +336,8 @@ if (!calm) {
     if (moving()) {
       speed += ((scrollY - lastY) - speed) * .12; const v = clamp(speed / 60, -1, 1);
       if (scrollY < $('top').offsetHeight) {
-        time += dt; eye.x += (eye.tx - eye.x) * .07; eye.y += (eye.ty - eye.y) * .07;
+        time += dt; mouse.on += (mouse.to - mouse.on) * .1;
+        if (ready && enter < .79) build = Math.min(1, build + dt / 2.4);
         hero(part($('top')));
       }
       bands.forEach(b => { if (!onScreen.has(b.parentNode)) return; const a = b.getAnimations()[0]; if (a) a.playbackRate = 1 + Math.abs(v) * 5; b.parentNode.style.setProperty('--lean', `${-v * 9}deg`); });
