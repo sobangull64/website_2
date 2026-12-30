@@ -70,6 +70,7 @@ let time = 0; // seconds of idle motion, stops with the Pause motion button
 function hero(p) {
   const small = innerWidth <= 860, depth = small ? 103 : 62, z = clamp(p / .42), e = z * z * (3 - 2 * z);
   stage.style.setProperty('--z', `${depth * Math.min(1, e + enter)}vw`);
+  stage.style.setProperty('--e', Math.min(1, e + enter)); // upright phones: words re-centre and the photo fades as the camera moves in
   $('hint').style.opacity = 1 - clamp(p * 12);
   words.setAttribute('viewBox', small ? '185 0 630 640' : '0 0 1000 640');
   words.setAttribute('preserveAspectRatio', small ? 'none' : 'xMidYMid meet');
