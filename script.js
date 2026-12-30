@@ -43,8 +43,6 @@ const steps = [
   ['Design', 'Canva graphics, CapCut reels and captions.'],
   ['Publish', 'Posts go out on time, then we look at the response.']
 ];
-// The opening: these four posts form out of the squares when the visitor scrolls
-const posts = ['eyesential-summer.jpg', 'city42-news.jpg', 'queen-cover.jpg', 'eyesential-choice.jpg'];
 
 // ---------- Lettering stretched to fill its box ----------
 const fit = s => {
@@ -61,86 +59,48 @@ all('.torn').forEach((s, n) => {
 });
 
 // ---------- Hero ----------
-// The photo is cut into a 46 x 67 grid of squares. They fly in to build it, scatter on scroll, then land again as four posts.
-// Which grid squares contain the person (1 bit each); redo this if portrait-cut.webp is ever replaced
-const COLS = 46, ROWS = 67, SIDE = 18;
-const mask = '000000000000000000000000000001e00000000003f8000000000ffc000000001ffe000000001ffe000000003fff000000007fff000000007fff800000007fff800000007fff800000007fff80000000ffff80000000ffffc0000000ffffc0000000ffffc0000000ffffc0000000ffffc0000000ffffc0000000ffffc0000000ffffe0000003ffffe000001ffffff000001ffffffc00003fffffff00003fffffff80003fffffff80003fffffff80007fffffff80007fffffff80007fffffffc000ffffffffc000ffffffffc000ffffffffc000ffffffffe000ffffffffe001ffffffffe001ffffffffe001ffffffffe001ffffffffe001fffffffff003fffffffff003fffffffff003fffffffff003fffffffff803fffffffff801fffffffff801fffffffff0007ffffffff0003ffffffff0001ffffffff0000ffffffff0001fffffffe0001fffffffe0001fffffffc0003fffffffc0003fffffffc0007fffffff80007fffffff80007fffffff8000ffffffff8000ffffffff8001ffffffffc001ffffffffc000ffffffffc0003fffffff80';
-const canvas = $('bits'), pen = canvas.getContext('2d'), upright = matchMedia('(max-width:860px) and (orientation:portrait)');
-const tint = ['#ff2a3b', '#ff2a3b', '#e6e6e6', '#8c8c8c', '#3a3a3a'], rnd = Math.random, ease = k => k * k * (3 - 2 * k);
-const mouse = { x: 0, y: 0, on: 0, to: 0 }; // squares move away from the mouse or finger
+// Framed posts hang along a gentle arc. Scrolling glides along it, one frame at a time in the light, then steps back to show them together
+const stage = $('scene').parentNode, core = $('core'), label = $('label');
+const upright = matchMedia('(max-width:860px) and (orientation:portrait)'), ease = k => k * k * (3 - 2 * k), mix = (a, b, k) => a + (b - a) * k;
+const wall = [['portrait-cut.webp', 'Asra Imtiaz', 'Lahore, Pakistan'], ...work];
+const frames = wall.map((w, i) => {
+  const d = document.createElement('div'); d.className = `h-frame${i ? '' : ' me'}`; d.innerHTML = `<img src="img/${w[0]}" alt=""><img class="floor" src="img/${w[0]}" alt="">`;
+  $('scene').append(d); return { d, pic: d.firstChild, floor: d.lastChild };
+});
+const eye = { x: 0, y: 0, tx: 0, ty: 0 }; // where the mouse is, eased
 let enter = 0; // stays high while the intro covers the screen
 let time = 0; // seconds of idle motion, stops with the Pause motion button
-let build = 0; // 0 to 1 while the photo assembles
-let L = null, ready = false; // sizes for this screen, and whether the pictures have loaded
-const bits = [];
-for (let r = 0; r < ROWS; r++) {
-  const row = parseInt(mask.substr(r * 12, 12), 16);
-  for (let c = 0; c < COLS; c++) if (Math.floor(row / 2 ** (COLS - 1 - c)) % 2) bits.push({ c, r, late: rnd() * .5 + (1 - r / ROWS) * .5, wait: rnd(), hue: tint[rnd() * 5 | 0], ang: rnd() * 6.28, sx: rnd(), sy: rnd(), big: .5 + rnd() * 1.3, spin: rnd() * 6.28, slot: -1 });
-}
-// Hand out the places in the four posts at random, so squares cross the screen to reach them
-bits.map(b => b).sort(() => rnd() - .5).slice(0, 4 * SIDE * SIDE).forEach((b, n) => { b.slot = n; });
-const dust = Array.from({ length: 46 }, () => ({ x: rnd(), y: rnd(), s: .3 + rnd() * .7, v: .03 + rnd() * .05, hue: tint[rnd() * 5 | 0], w: rnd() * 6.28 }));
-const photo = new Image(), postPics = posts.map(() => new Image());
-photo.src = 'img/portrait-cut.webp'; postPics.forEach((im, i) => { im.src = `img/${posts[i]}`; });
-Promise.all([photo, ...postPics].map(im => im.decode().catch(() => {}))).then(() => { ready = true; ask(); });
-// Pictures are drawn once at their exact size, then copied square by square: sharp and quick
-function sheet(im, w, h) {
-  const s = document.createElement('canvas'); s.width = w; s.height = h;
-  const k = Math.max(w / im.naturalWidth, h / im.naturalHeight) || 0, g = s.getContext('2d'); g.imageSmoothingQuality = 'high';
-  if (k) g.drawImage(im, (w - im.naturalWidth * k) / 2, 0, im.naturalWidth * k, im.naturalHeight * k);
-  return s;
-}
+let build = 0; // 0 to 1 while the frames are hung
+let L = null, titled = -1; // sizes for this screen, and which frame the label names
 function layout() {
-  const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(canvas.clientWidth * dpr), H = Math.round(canvas.clientHeight * dpr);
-  if (L && L.W === W && L.H === H) return;
-  canvas.width = W; canvas.height = H;
-  const tall = upright.matches, cell = Math.max(2, Math.floor(Math.min(H * (tall ? .56 : .9) / ROWS, W * (tall ? .98 : .46) / COLS)));
-  const px = Math.round(W * (tall ? .5 : .74) - cell * COLS / 2), py = H - cell * ROWS;
-  const q = Math.max(2, Math.floor(Math.min(W * (tall ? .4 : .2), H * (tall ? .24 : .42)) / SIDE)), size = q * SIDE, gap = Math.round(W * (tall ? .04 : .02));
-  const across = tall ? 2 : 4, down = 4 / across, ox = Math.round((W - across * size - (across - 1) * gap) / 2), oy = Math.round(H * (tall ? .67 : .66) - (down * size + (down - 1) * gap) / 2);
-  L = { W, H, dpr, cell, px, py, q, size, spots: posts.map((_, i) => [ox + (i % across) * (size + gap), oy + Math.floor(i / across) * (size + gap)]), face: sheet(photo, cell * COLS, cell * ROWS), tiles: postPics.map(im => sheet(im, size, size)) };
-}
-function paint(out, back) {
-  layout(); pen.clearRect(0, 0, L.W, L.H); if (!ready) { L = null; return; }
-  const { W, H, dpr, cell, px, py, q, size, spots, face, tiles } = L, R = 105 * dpr, pushing = mouse.on > .01, mx = mouse.x * dpr, my = mouse.y * dpr;
-  for (const d of dust) {
-    const y = ((d.y - time * d.v) % 1 + 1) % 1, s = d.s * cell;
-    pen.globalAlpha = Math.min(1, build * 2) * Math.sin(y * Math.PI) * .8; pen.fillStyle = d.hue; pen.fillRect(d.x * W + Math.sin(time * .8 + d.w) * 14 * dpr, y * H, s, s);
-  }
-  pen.globalAlpha = 1;
-  if (!pushing && build >= 1 && out <= 0) { pen.drawImage(face, px, py); return; }
-  if (!pushing && back >= 1) { tiles.forEach((t, i) => pen.drawImage(t, ...spots[i])); return; }
-  for (const b of bits) {
-    const inn = 1 - (1 - clamp(build * 1.7 - b.late * .7)) ** 3, go = ease(clamp(out * 1.6 - b.wait * .6)), land = ease(clamp(back * 1.6 - b.wait * .6));
-    if (inn <= 0 || (b.slot < 0 && land >= 1)) continue;
-    let x = px + b.c * cell, y = py + b.r * cell, s = cell, a = 1, src = face, u = b.c * cell, v = b.r * cell, n = cell;
-    if (inn < 1) { const far = (1 - inn) * Math.max(W, H) * .75, t = b.ang + (1 - inn) * 1.6; x += Math.cos(t) * far; y += Math.sin(t) * far; s *= 1 + (1 - inn) * b.big; a = clamp((inn - .9) * 10); }
-    if (go > 0) {
-      const fx = b.sx * W + Math.sin(time * .7 + b.spin) * 16 * dpr, fy = b.sy * H + Math.cos(time * .6 + b.spin) * 16 * dpr;
-      x += (fx - x) * go; y += (fy - y) * go; s += (cell * b.big - s) * go; a = Math.min(a, 1 - clamp(go * 5));
-      if (land > 0 && b.slot >= 0) {
-        const i = Math.floor(b.slot / (SIDE * SIDE)), k = b.slot % (SIDE * SIDE); u = (k % SIDE) * q; v = Math.floor(k / SIDE) * q; n = q; src = tiles[i];
-        x += (spots[i][0] + u - x) * land; y += (spots[i][1] + v - y) * land; s += (q - s) * land; a = clamp((land - .85) / .15);
-      }
-    }
-    if (pushing) { const dx = x + s / 2 - mx, dy = y + s / 2 - my, d = Math.hypot(dx, dy); if (d < R) { const f = (1 - d / R) ** 2 * 70 * dpr * mouse.on / (d || 1); x += dx * f; y += dy * f; } }
-    // Square edges are rounded together so neighbours never leave a gap
-    const x0 = Math.round(x), y0 = Math.round(y), z = Math.max(1, Math.round(s));
-    if (a < 1) { pen.globalAlpha = b.slot < 0 ? 1 - land : 1; pen.fillStyle = b.hue; pen.fillRect(x0, y0, z, z); }
-    if (a > 0) { pen.globalAlpha = a; pen.drawImage(src, u, v, n, n, x0, y0, z, z); }
-  }
-  pen.globalAlpha = 1;
+  const W = stage.clientWidth, H = stage.clientHeight; if (L && L.W === W && L.H === H) return;
+  const tall = upright.matches, f = tall ? Math.min(W * .64, H * .34) : Math.min(W * .26, H * .43);
+  stage.style.setProperty('--f', `${f}px`); L = { W, H, tall, f, y: H * (tall ? .53 : .545) - f / 2 };
 }
 function hero(p) {
-  if (!moving()) build = 1; // paused or reduced motion: show the finished photo
-  const out = clamp((p - .06) / .34), back = clamp((p - .4) / .36), away = ease(clamp((p - .06) / .26)), text = ease(clamp((p - .6) / .2)), grow = ease(clamp(build * 1.5));
-  paint(out, back);
-  $('disc').style.transform = `scale(${grow * (1 - away) * (1 + Math.sin(time * 1.1) * .015)})`;
-  [...$('names').children].forEach((s, n) => { s.style.transform = `translateX(${-(away + (1 - ease(clamp(build * 2 - .3 - n * .25)))) * 115}vw)`; });
-  core.style.opacity = text; core.style.transform = `translateY(${(1 - text) * 50}px)`;
-  $('hint').style.opacity = Math.min(clamp(build * 4 - 3), 1 - clamp(p * 12));
+  if (!moving()) build = 1; // paused or reduced motion: no arrival
+  layout(); const { H, tall, f, y } = L, last = frames.length - 1;
+  // Glide between frames, slowing down at each one
+  const t = clamp(p / .76) * last, i = Math.floor(t), wide = ease(clamp((p - .78) / .18));
+  const at = mix(i + mix(t - i, ease(t - i), .8), last / 2, wide) + Math.sin(time * .45) * .05 * (1 - wide) + eye.x * .22;
+  const step = mix(.35, tall ? .3 : .25, wide), R = f * 1.24 / .35;
+  frames.forEach((o, n) => {
+    const N = frames.length, d = ((n - at + N / 2) % N + N) % N - N / 2, a = d * step, // the arc is a loop, so both sides are always filled
+      far = Math.abs(d), near = Math.max(0, 1 - far), come = 1 - (1 - clamp(build * 1.9 - Math.min(far, 3) * .28)) ** 3;
+    const shown = far < (tall ? 2.4 : 3.6) || wide > 0; o.d.style.visibility = shown && come > 0 ? 'visible' : 'hidden'; if (!shown) return;
+    const z = -R * (1 - Math.cos(a)) + near * 150 * (1 - wide) - wide * f * (tall ? 1.6 : 2.1);
+    o.d.style.transform = `translate3d(calc(-50% + ${R * Math.sin(a)}px),${y + (1 - come) * H * .25 + wide * H * .07}px,${z}px) rotateY(${-a * 57.3 * 1.15 + eye.x * 5}deg) rotateX(${-eye.y * 4}deg)`;
+    o.d.style.opacity = come * clamp((N / 2 - far) * 4); o.d.style.zIndex = 50 - Math.round(far * 5);
+    o.pic.style.opacity = mix(1 - .42 * Math.min(1, far), 1, wide); // frames outside the light are paler
+  });
+  $('light').style.transform = `translate(${eye.x * 60}px,${eye.y * 30}px) scale(${mix(.7, 1, ease(build)) + wide * .4})`;
+  const now = Math.max(0, Math.min(last, Math.round(at))), gone = 1 - clamp(wide * 3), off = Math.abs(at - now);
+  if (now !== titled) { titled = now; label.firstChild.textContent = wall[now][1]; label.lastChild.textContent = wall[now][2]; }
+  label.style.opacity = Math.min(gone, clamp(build * 4 - 3), clamp(1.5 - off * 3));
+  $('names').style.opacity = Math.min(gone, ease(clamp(build * 1.6))); $('names').style.transform = `translateY(${(1 - ease(clamp(build * 1.6))) * 30 - (1 - gone) * 40}px)`;
+  $('role').style.opacity = Math.min(gone, clamp(build * 4 - 3)); $('hint').style.opacity = Math.min(clamp(build * 4 - 3), 1 - clamp(p * 12));
+  const text = ease(clamp((p - .84) / .12)); core.style.opacity = text; core.style.transform = `translateY(${(1 - text) * 40}px)`;
 }
-const core = $('core');
 
 // ---------- Experience ----------
 $('rows').innerHTML = roles.map((x, i) => `<button data-i="${i}"><span class="m">0${i + 1}</span><b>${x.r}</b><span class="m o">${x.o}</span><span class="m">${x.d}</span></button>`).join('');
@@ -184,7 +144,7 @@ function fill(i) {
 function grow(from, reverse) {
   const to = vImg.getBoundingClientRect(), opt = { duration: 480, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' };
   const small = { transformOrigin: '0 0', transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width})` }, big = { transformOrigin: '0 0', transform: 'none' };
-  const clear = { backgroundColor: '#0a0a0a00' }, solid = { backgroundColor: '#0a0a0a' }, rest = [...viewer.children].filter(c => c !== vStage);
+  const clear = { backgroundColor: '#f6f1ea00' }, solid = { backgroundColor: '#f6f1ea' }, rest = [...viewer.children].filter(c => c !== vStage);
   const run = [vImg.animate(reverse ? [big, small] : [small, big], opt), viewer.animate(reverse ? [solid, clear] : [clear, solid], opt),
     ...rest.map(c => c.animate(reverse ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 0, offset: .4 }, { opacity: 1 }], { ...opt, duration: reverse ? 200 : 480 }))];
   return Promise.all(run.map(a => a.finished)).then(() => run);
@@ -297,24 +257,23 @@ if (!calm) {
     const step = t => { const k = clamp((t - t0) / 900); el.textContent = Math.round(end * (1 - (1 - k) ** 3)) + tail; if (k < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   };
+  const stands = new Map(); // a heading that starts fully clipped can't be seen arriving, so its parent is watched instead
   const seen = new IntersectionObserver(list => list.forEach(e => {
     if (!e.isIntersecting && e.boundingClientRect.top > 0) return;
-    const el = e.target; seen.unobserve(el); el.classList.remove('pre');
+    const el = stands.get(e.target) || e.target; seen.unobserve(e.target); el.classList.remove('pre');
     if (e.isIntersecting) all('.skills li b, .facts b').filter(b => el.contains(b)).forEach(countUp);
     setTimeout(() => el.classList.remove('rv', 'fromLeft', 'fromRight', 'wipe', 'rise'), 1500);
   }), { rootMargin: '0px 0px -8% 0px' });
   groups.forEach(([q, kind]) => all(q).forEach(el => {
     if (el.getBoundingClientRect().top < innerHeight) return;
     el.style.setProperty('--i', kind === 'rise' ? [...el.parentNode.children].indexOf(el) % 4 : 0);
-    el.classList.add('rv', kind, 'pre'); seen.observe(el);
+    el.classList.add('rv', kind, 'pre');
+    if (kind === 'wipe') stands.set(el.parentNode, el); seen.observe(kind === 'wipe' ? el.parentNode : el);
   }));
 
-  // Squares in the opening move away from the mouse or finger, and return when it stops
-  let quiet; const poke = e => { const top = $('top').getBoundingClientRect(); if (top.bottom < innerHeight) return; mouse.x = e.clientX; mouse.y = e.clientY; mouse.to = 1; clearTimeout(quiet); quiet = setTimeout(() => { mouse.to = 0; }, 700); };
-  addEventListener('pointermove', poke, { passive: true }); addEventListener('pointerdown', poke, { passive: true });
-
-  // Mouse: tilt cards and the current post
+  // Mouse: lean into the gallery, tilt cards and the current post
   if (matchMedia('(hover:hover)').matches) {
+    addEventListener('pointermove', e => { eye.tx = e.clientX / innerWidth - .5; eye.ty = e.clientY / innerHeight - .5; }, { passive: true });
     all('.edu article, .show img').forEach(el => {
       el.addEventListener('pointermove', e => {
         if (!moving()) return;
@@ -325,7 +284,7 @@ if (!calm) {
     });
   }
 
-  // Idle loop: the opening squares drift, big text bands speed up and lean with the scroll
+  // Idle loop: the gallery drifts, big text bands speed up and lean with the scroll
   const bands = all('.marq div'), badge = document.querySelector('.mid b');
   // Anything off screen is left alone
   const onScreen = new Set(), watch = new IntersectionObserver(l => l.forEach(e => { onScreen[e.isIntersecting ? 'add' : 'delete'](e.target); e.target.classList.toggle('off', !e.isIntersecting); }));
@@ -336,8 +295,8 @@ if (!calm) {
     if (moving()) {
       speed += ((scrollY - lastY) - speed) * .12; const v = clamp(speed / 60, -1, 1);
       if (scrollY < $('top').offsetHeight) {
-        time += dt; mouse.on += (mouse.to - mouse.on) * .1;
-        if (ready && enter < .79) build = Math.min(1, build + dt / 2.4);
+        time += dt; eye.x += (eye.tx - eye.x) * .07; eye.y += (eye.ty - eye.y) * .07;
+        if (enter < .79) build = Math.min(1, build + dt / 2);
         hero(part($('top')));
       }
       bands.forEach(b => { if (!onScreen.has(b.parentNode)) return; const a = b.getAnimations()[0]; if (a) a.playbackRate = 1 + Math.abs(v) * 5; b.parentNode.style.setProperty('--lean', `${-v * 9}deg`); });
