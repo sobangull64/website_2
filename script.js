@@ -60,43 +60,45 @@ all('.torn').forEach((s, n) => {
 
 // ---------- Hero ----------
 // Framed posts hang along a gentle arc. Scrolling glides along it, one frame at a time in the light, then steps back to show them together
-const stage = $('scene').parentNode, core = $('core'), label = $('label');
+const stage = $('scene').parentNode, core = $('core');
 const upright = matchMedia('(max-width:860px) and (orientation:portrait)'), ease = k => k * k * (3 - 2 * k), mix = (a, b, k) => a + (b - a) * k;
 const wall = [['portrait-cut.webp', 'Asra Imtiaz', 'Lahore, Pakistan'], ...work];
 const frames = wall.map((w, i) => {
-  const d = document.createElement('div'); d.className = `h-frame${i ? '' : ' me'}`; d.innerHTML = `<img src="img/${w[0]}" alt=""><img class="floor" src="img/${w[0]}" alt="">`;
+  const d = document.createElement('div'); d.className = `h-frame${i ? '' : ' me'}`; d.innerHTML = `<img src="img/${w[0]}" alt=""><p>${w[1]}<span>${w[2].split(',')[0]}</span></p><img class="floor" src="img/${w[0]}" alt="">`;
   $('scene').append(d); return { d, pic: d.firstChild, floor: d.lastChild };
 });
 const eye = { x: 0, y: 0, tx: 0, ty: 0 }; // where the mouse is, eased
 let enter = 0; // stays high while the intro covers the screen
 let time = 0; // seconds of idle motion, stops with the Pause motion button
 let build = 0; // 0 to 1 while the frames are hung
-let L = null, titled = -1; // sizes for this screen, and which frame the label names
+let L = null; // sizes for this screen
+let figure = null, joined = 0; // the 3D woman (3d/character.js); the gallery makes room as she joins, and works without her
+import('./3d/character.js').then(m => m.load($('figure'))).then(f => { figure = f; L = null; ask(); }).catch(() => {});
 function layout() {
   const W = stage.clientWidth, H = stage.clientHeight; if (L && L.W === W && L.H === H) return;
-  const tall = upright.matches, f = tall ? Math.min(W * .64, H * .34) : Math.min(W * .26, H * .43);
-  stage.style.setProperty('--f', `${f}px`); L = { W, H, tall, f, y: H * (tall ? .53 : .545) - f / 2 };
+  const tall = upright.matches, f = figure ? (tall ? Math.min(W * .56, H * .26) : Math.min(W * .235, H * .4)) : tall ? Math.min(W * .64, H * .34) : Math.min(W * .26, H * .43);
+  stage.style.setProperty('--f', `${f}px`); L = { W, H, tall, f, y: H * (figure ? (tall ? .402 : .53) : tall ? .53 : .545) - f * .57 };
+  if (figure) figure.size(H * (tall ? .37 : .62), H * (tall ? .9 : .915));
 }
 function hero(p) {
-  if (!moving()) build = 1; // paused or reduced motion: no arrival
-  layout(); const { H, tall, f, y } = L, last = frames.length - 1;
+  if (!moving()) build = joined = 1; // paused or reduced motion: no arrival
+  layout(); const { H, tall, f, y } = L, last = frames.length - 1, beside = figure && !tall ? ease(joined) : 0; // wide screens: one frame each side of her; upright phones: above her
   // Glide between frames, slowing down at each one
   const t = clamp(p / .76) * last, i = Math.floor(t), wide = ease(clamp((p - .78) / .18));
-  const at = mix(i + mix(t - i, ease(t - i), .8), last / 2, wide) + Math.sin(time * .45) * .05 * (1 - wide) + eye.x * .22;
+  const at = mix(i + mix(t - i, ease(t - i), .8) + beside * .5, last / 2, wide) + Math.sin(time * .45) * .05 * (1 - wide) + eye.x * .22;
   const step = mix(.35, tall ? .3 : .25, wide), R = f * 1.24 / .35;
   frames.forEach((o, n) => {
     const N = frames.length, d = ((n - at + N / 2) % N + N) % N - N / 2, a = d * step, // the arc is a loop, so both sides are always filled
-      far = Math.abs(d), near = Math.max(0, 1 - far), come = 1 - (1 - clamp(build * 1.9 - Math.min(far, 3) * .28)) ** 3;
+      far = Math.abs(d), near = clamp(1 + beside * .5 - far), come = 1 - (1 - clamp(build * 1.9 - Math.min(far, 3) * .28)) ** 3;
     const shown = far < (tall ? 2.4 : 3.6) || wide > 0; o.d.style.visibility = shown && come > 0 ? 'visible' : 'hidden'; if (!shown) return;
     const z = -R * (1 - Math.cos(a)) + near * 150 * (1 - wide) - wide * f * (tall ? 1.6 : 2.1);
-    o.d.style.transform = `translate3d(calc(-50% + ${R * Math.sin(a)}px),${y + (1 - come) * H * .25 + wide * H * .07}px,${z}px) rotateY(${-a * 57.3 * 1.15 + eye.x * 5}deg) rotateX(${-eye.y * 4}deg)`;
+    o.d.style.transform = `translate3d(calc(-50% + ${R * Math.sin(a) + Math.tanh(d * 4) * f * .27 * beside * (1 - wide * .6)}px),${y + (1 - come) * H * .25 + wide * H * .07}px,${z}px) rotateY(${-a * 57.3 * 1.15 + eye.x * 5}deg) rotateX(${-eye.y * 4}deg)`;
     o.d.style.opacity = come * clamp((N / 2 - far) * 4); o.d.style.zIndex = 50 - Math.round(far * 5);
-    o.pic.style.opacity = mix(1 - .42 * Math.min(1, far), 1, wide); // frames outside the light are paler
+    o.pic.style.opacity = mix(1 - .42 * (1 - near), 1, wide); // frames outside the light are paler
   });
   $('light').style.transform = `translate(${eye.x * 60}px,${eye.y * 30}px) scale(${mix(.7, 1, ease(build)) + wide * .4})`;
-  const now = Math.max(0, Math.min(last, Math.round(at))), gone = 1 - clamp(wide * 3), off = Math.abs(at - now);
-  if (now !== titled) { titled = now; label.firstChild.textContent = wall[now][1]; label.lastChild.textContent = wall[now][2]; }
-  label.style.opacity = Math.min(gone, clamp(build * 4 - 3), clamp(1.5 - off * 3));
+  const gone = 1 - clamp(wide * 3);
+  if (figure) figure.draw({ time, show: ease(joined) * ease(clamp(build * 2 - .6)), turn: ease(clamp((p - .08) / .66)), look: eye, wave: build >= 1 && p < .05 ? 1 : wide > .9 ? 2 : 0 });
   $('names').style.opacity = Math.min(gone, ease(clamp(build * 1.6))); $('names').style.transform = `translateY(${(1 - ease(clamp(build * 1.6))) * 30 - (1 - gone) * 40}px)`;
   $('role').style.opacity = Math.min(gone, clamp(build * 4 - 3)); $('hint').style.opacity = Math.min(clamp(build * 4 - 3), 1 - clamp(p * 12));
   const text = ease(clamp((p - .84) / .12)); core.style.opacity = text; core.style.transform = `translateY(${(1 - text) * 40}px)`;
@@ -296,7 +298,7 @@ if (!calm) {
       speed += ((scrollY - lastY) - speed) * .12; const v = clamp(speed / 60, -1, 1);
       if (scrollY < $('top').offsetHeight) {
         time += dt; eye.x += (eye.tx - eye.x) * .07; eye.y += (eye.ty - eye.y) * .07;
-        if (enter < .79) build = Math.min(1, build + dt / 2);
+        if (enter < .79) { build = Math.min(1, build + dt / 2); if (figure) joined = Math.min(1, joined + dt / 1.2); }
         hero(part($('top')));
       }
       bands.forEach(b => { if (!onScreen.has(b.parentNode)) return; const a = b.getAnimations()[0]; if (a) a.playbackRate = 1 + Math.abs(v) * 5; b.parentNode.style.setProperty('--lean', `${-v * 9}deg`); });
