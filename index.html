@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Antonio:wght@700&family=Doto:wght@900&family=Hanken+Grotesk:wght@400;600;700&family=Red+Hat+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="style.css">
-<script>if(!matchMedia('(prefers-reduced-motion:reduce)').matches&&!location.hash)document.documentElement.classList.add('intro')</script>
+<script>try{var seen=sessionStorage.intro;sessionStorage.intro=1}catch(e){}if(!seen&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!location.hash)document.documentElement.classList.add('intro')</script>
 </head>
 <body>
 <a class="skip" href="#about">Skip to content</a>
@@ -113,8 +113,6 @@
   <div class="foot"><p>Not sure which one fits? Tell me what you need.</p><a class="btn" href="#contact">Ask for a quote</a></div>
 </section>
 
-<div class="ribs" id="ribs" aria-hidden="true"><p>Research ✱ Plan ✱ Design ✱ Publish ✱ Research ✱ Plan ✱ Design ✱ Publish ✱ Research ✱ Plan</p><p>Posts ✱ Reels ✱ Captions ✱ Calendars ✱ Posts ✱ Reels ✱ Captions ✱ Calendars ✱ Posts ✱ Reels</p></div>
-
 <section id="process">
   <div class="pin wrap">
     <div class="tag"><h2><b>(06)</b> Process</h2><span id="state">Getting ready</span></div>
@@ -134,7 +132,7 @@
 <svg class="torn down" aria-hidden="true"></svg>
 <section class="facts wrap"><p><b>150+</b>Canva graphics</p><p><b>60+</b>Reels &amp; videos</p><p><b>100%</b>Client dedication</p></section>
 
-<div class="shut" aria-hidden="true"><div class="hold"><div class="cols"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><b>Let’s talk</b></div></div>
+<div class="shut grey" aria-hidden="true"><div class="hold"><div class="cols"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><b>Let’s talk</b></div></div>
 
 <section id="contact" class="wrap">
   <div class="tag"><h2><b>(08)</b> Contact</h2><span>Available for projects</span></div>
@@ -166,6 +164,12 @@
   <div class="marq big"><div><span>Asra Imtiaz <b>✱</b> <u>Let’s create</u> <b>✱</b>&nbsp;</span><span aria-hidden="true">Asra Imtiaz <b>✱</b> <u>Let’s create</u> <b>✱</b>&nbsp;</span></div></div>
   <div class="wrap end"><span>Asra Imtiaz, 2026</span><button id="motion">Pause motion</button><a href="#top">Back to top</a></div>
 </footer>
+<dialog id="viewer" aria-label="Selected work, full screen">
+  <p class="m" id="vCount"></p><button id="vClose">Close</button>
+  <div id="vStage"><img id="vImg" alt="" draggable="false"></div>
+  <div id="vInfo" aria-live="polite"><h3 id="vName"></h3><p class="m" id="vText"></p></div>
+  <div class="vnav"><button id="vPrev">Previous</button><button id="vNext">Next</button></div>
+</dialog>
 <script src="script.js"></script>
 </body>
 </html>

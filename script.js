@@ -60,25 +60,36 @@ all('.torn').forEach((s, n) => {
 });
 
 // ---------- Hero ----------
-const words = $('words'), rings = all('.ring'), stage = $('room').parentNode;
+const words = $('words'), rings = all('.ring'), stage = $('room').parentNode, wordEls = [], sides = all('.ceil,.floor,.left,.right'), front = document.querySelector('.front');
 words.innerHTML = lines.map(() => '<text font-size="66" lengthAdjust="spacingAndGlyphs"></text>'.repeat(2)).join('');
-all('text', words).forEach((t, i) => { t.textContent = lines[i >> 1]; t.setAttribute('y', 62 + (i >> 1) * 63); });
+wordEls.push(...all('text', words));
+wordEls.forEach((t, i) => { t.textContent = lines[i >> 1]; t.setAttribute('y', 62 + (i >> 1) * 63); });
 // Two copies of the ring: the far half sits behind the words, the near half in front
 rings.forEach((g, far) => { g.innerHTML = [...work, ...work].map((w, i) => `<img src="img/${w[0]}" alt="" style="transform:rotateY(${i * 360 / 14}deg) translateZ(var(--r)) rotateY(${far ? 0 : 180}deg)">`).join(''); });
 let enter = 0; // the intro starts the camera deep in the room and pulls it back
+let wasSmall;
 let time = 0; // seconds of idle motion, stops with the Pause motion button
+let lastP = -1, skip = false;
 function hero(p) {
   const small = innerWidth <= 860, depth = small ? 103 : 62, z = clamp(p / .42), e = z * z * (3 - 2 * z);
   stage.style.setProperty('--z', `${depth * Math.min(1, e + enter)}vw`);
   stage.style.setProperty('--e', Math.min(1, e + enter)); // upright phones: words re-centre and the photo fades as the camera moves in
   $('hint').style.opacity = 1 - clamp(p * 12);
-  words.setAttribute('viewBox', small ? '185 0 630 640' : '0 0 1000 640');
-  words.setAttribute('preserveAspectRatio', small ? 'none' : 'xMidYMid meet');
-  all('text', words).forEach((t, i) => {
+  if (small !== wasSmall) {
+    wasSmall = small;
+    words.setAttribute('viewBox', small ? '185 0 630 640' : '0 0 1000 640');
+    words.setAttribute('preserveAspectRatio', small ? 'none' : 'xMidYMid meet');
+  }
+  // Off-camera parts are hidden so the browser stops painting them
+  const deep = Math.min(1, e + enter);
+  sides.forEach(w => { w.style.visibility = deep > .995 ? 'hidden' : ''; }); front.style.visibility = deep > .44 ? 'hidden' : '';
+  // Re-measuring the words is the slowest part, so when nobody is scrolling every second frame is enough
+  if (p !== lastP || (skip = !skip)) wordEls.forEach((t, i) => {
     const row = i >> 1, full = 620 * (.3 + lines[row].length * .064), s = .5 + .3 * Math.sin(p * 11 + row * .38 + time * .9);
     t.setAttribute('textLength', full * (i % 2 ? 1 - s : s) - 5);
     t.setAttribute('x', 500 - full / 2 + (i % 2 ? full * s + 5 : 0));
   });
+  lastP = p;
   const o = clamp((p - .45) / .15);
   rings.forEach(g => {
     g.style.opacity = o; g.style.visibility = o ? 'visible' : 'hidden';
@@ -100,7 +111,7 @@ $('rows').onclick = e => { const b = e.target.closest('button'); if (b) role(+b.
 role(0);
 
 // ---------- Work ----------
-$('show').innerHTML = work.map(w => `<figure><img src="img/${w[0]}" alt="${w[1]}: ${w[2]}"><figcaption><b>${w[1]}</b><span class="m">${w[2]}</span></figcaption></figure>`).join('');
+$('show').innerHTML = work.map(w => `<figure><button class="open" aria-label="Open ${w[1]} full screen"><img src="img/${w[0]}" alt="${w[1]}: ${w[2]}"></button><figcaption><b>${w[1]}</b><span class="m">${w[2]}</span><span class="m tap">Open full screen</span></figcaption></figure>`).join('');
 $('sl').innerHTML = work.map((w, i) => `<button data-i="${i}" aria-label="Show ${w[1]}"><img src="img/${w[0]}" alt=""></button>`).join('');
 $('sr').innerHTML = work.map(w => `<span><img src="img/${w[0]}" alt=""></span>`).join('');
 let shown = -1;
@@ -111,9 +122,60 @@ function show(i) {
   $('count').textContent = `0${i + 1}/0${work.length}`;
 }
 $('sl').onclick = e => {
-  const b = e.target.closest('button'), s = $('work'); if (!b) return;
-  scrollTo({ top: s.offsetTop + (s.offsetHeight - innerHeight) * (+b.dataset.i + .5) / work.length, behavior: calm ? 'auto' : 'smooth' });
+  const b = e.target.closest('button'); if (b) goTo(+b.dataset.i, calm ? 'instant' : 'smooth');
 };
+function goTo(i, behavior) { const s = $('work'); scrollTo({ top: s.offsetTop + (s.offsetHeight - innerHeight) * (i + .5) / work.length, behavior }); }
+
+// ---------- Work, full screen: the post grows out of the page; swipe, arrow keys or buttons change it ----------
+const viewer = $('viewer'), vImg = $('vImg'), vStage = $('vStage');
+const quick = () => calm || document.body.classList.contains('still');
+let vi = 0, busy = false, startX = null, dragX = 0;
+function fill(i) {
+  vi = (i + work.length) % work.length; const w = work[vi];
+  vImg.src = `img/${w[0]}`; vImg.alt = `${w[1]}: ${w[2]}`;
+  $('vName').textContent = w[1]; $('vText').textContent = w[2]; $('vCount').textContent = `0${vi + 1}/0${work.length}`;
+  return vImg.decode().catch(() => {});
+}
+// Plays the picture between its place on the page and its place in the viewer
+function grow(from, reverse) {
+  const to = vImg.getBoundingClientRect(), opt = { duration: 480, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' };
+  const small = { transformOrigin: '0 0', transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width})` }, big = { transformOrigin: '0 0', transform: 'none' };
+  const clear = { backgroundColor: '#0a0a0a00' }, solid = { backgroundColor: '#0a0a0a' }, rest = [...viewer.children].filter(c => c !== vStage);
+  const run = [vImg.animate(reverse ? [big, small] : [small, big], opt), viewer.animate(reverse ? [solid, clear] : [clear, solid], opt),
+    ...rest.map(c => c.animate(reverse ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 0, offset: .4 }, { opacity: 1 }], { ...opt, duration: reverse ? 200 : 480 }))];
+  return Promise.all(run.map(a => a.finished)).then(() => run);
+}
+async function openWork(i) {
+  if (busy || viewer.open) return; busy = true;
+  const thumb = $('show').children[i].querySelector('img'); thumb.style.transform = '';
+  const from = thumb.getBoundingClientRect(), ready = fill(i);
+  await ready; document.documentElement.style.overflow = 'hidden'; viewer.showModal();
+  if (!quick()) { thumb.style.visibility = 'hidden'; (await grow(from)).forEach(a => a.cancel()); thumb.style.visibility = ''; }
+  busy = false;
+}
+async function closeWork() {
+  if (busy || !viewer.open) return; busy = true;
+  $('show').classList.add('snap'); goTo(vi, 'instant'); show(vi); // the page is already on this post when it reappears
+  const fig = $('show').children[vi], run = quick() ? [] : await grow(fig.querySelector('img').getBoundingClientRect(), true);
+  viewer.close(); run.forEach(a => a.cancel()); document.documentElement.style.overflow = '';
+  $('show').classList.remove('snap'); fig.querySelector('.open').focus({ preventScroll: true }); busy = false;
+}
+async function turn(dir, x = 0) {
+  if (busy) return; busy = true;
+  const far = Math.max(120, innerWidth * .3), at = (n, o) => ({ transform: `translateX(${n}px)`, opacity: o });
+  if (!quick()) await vImg.animate([at(x, 1), at(-dir * far, 0)], { duration: 170, easing: 'ease-in', fill: 'both' }).finished;
+  await fill(vi + dir); vImg.getAnimations().forEach(a => a.cancel()); vImg.style.transform = '';
+  if (!quick()) vImg.animate([at(dir * far, 0), at(0, 1)], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  busy = false;
+}
+$('show').onclick = e => { const b = e.target.closest('.open'); if (b) openWork([...$('show').children].indexOf(b.parentNode)); };
+$('vClose').onclick = closeWork; $('vPrev').onclick = () => turn(-1); $('vNext').onclick = () => turn(1);
+viewer.addEventListener('cancel', e => { e.preventDefault(); closeWork(); });
+viewer.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') turn(-1); if (e.key === 'ArrowRight') turn(1); });
+vStage.addEventListener('pointerdown', e => { if (e.isPrimary && !e.button && !busy) { startX = e.clientX; dragX = 0; } });
+vStage.addEventListener('pointermove', e => { if (startX === null || !e.isPrimary) return; if (!dragX && e.pointerType === 'mouse') vStage.setPointerCapture(e.pointerId); dragX = e.clientX - startX; vImg.style.transform = `translateX(${dragX}px)`; });
+const drop = ok => { if (startX === null) return; startX = null; if (ok && Math.abs(dragX) > 60) turn(dragX < 0 ? 1 : -1, dragX); else { if (dragX && !quick()) vImg.animate([{ transform: `translateX(${dragX}px)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' }); vImg.style.transform = ''; } };
+vStage.addEventListener('pointerup', () => drop(true)); vStage.addEventListener('pointercancel', () => drop(false));
 
 // ---------- Services and process ----------
 $('cmp').innerHTML = compare.map(c => `<div><p class="p">${c[0]}</p><h4>${c[1]}</h4><p class="p">${c[2]}</p></div>`).join('');
@@ -128,7 +190,7 @@ function process(p) {
 }
 
 // ---------- Transitions between sections ----------
-const shuts = all('.shut'), gate = $('gate'), gateSvg = gate.querySelector('svg'), ribs = $('ribs');
+const shuts = all('.shut'), gate = $('gate'), gateSvg = gate.querySelector('svg');
 function transitions() {
   const vh = innerHeight, near = r => r.top < vh && r.bottom > 0;
   shuts.forEach(el => {
@@ -152,20 +214,15 @@ function transitions() {
     const mix = Math.sqrt(1 - (w - w1) / (w0 - w1)), cx = (full.x + full.width / 2) * (1 - mix) + (letter.x + letter.width / 2) * mix;
     gateSvg.setAttribute('viewBox', `${cx - w / 2} ${-43 - h / 2} ${w} ${h}`);
   }
-  const r = ribs.getBoundingClientRect();
-  if (near(r)) {
-    const p = (vh - r.top) / (r.height + vh) - .5;
-    ribs.children[0].style.transform = `translate(${p * -70}vw,-50%) rotate(-6deg)`;
-    ribs.children[1].style.transform = `translate(${p * 70}vw,-50%) rotate(5deg)`;
-  }
 }
 
 // ---------- One scroll loop ----------
+const moving = () => !calm && !document.body.classList.contains('still') && !document.hidden && !viewer.open;
 const part = el => { const r = el.getBoundingClientRect(); return clamp(-r.top / Math.max(1, r.height - innerHeight)); };
 let queued = false;
 function draw() {
   queued = false;
-  if (!calm) { if (scrollY < $('top').offsetHeight) hero(part($('top'))); } else hero(0);
+  if (calm) hero(0); else if (!moving() && scrollY < $('top').offsetHeight) hero(part($('top'))); // while motion is on, the idle loop draws the hero
   show(Math.min(work.length - 1, Math.floor(part($('work')) * work.length)));
   process(part($('process')));
   if (!calm) transitions();
@@ -185,7 +242,6 @@ $('motion').onclick = () => still(!document.body.classList.contains('still'));
 still(calm);
 
 // ---------- Animation ----------
-const moving = () => !document.body.classList.contains('still') && !document.hidden;
 if (!calm) {
   // Sections animate in once, the first time they are reached
   const groups = [
@@ -225,6 +281,9 @@ if (!calm) {
 
   // Idle loop: hero words and ring drift, big text bands speed up and lean with the scroll
   const bands = all('.marq div'), badge = document.querySelector('.mid b'), roomEl = $('room');
+  // Anything off screen is left alone
+  const onScreen = new Set(), watch = new IntersectionObserver(l => l.forEach(e => { onScreen[e.isIntersecting ? 'add' : 'delete'](e.target); e.target.classList.toggle('off', !e.isIntersecting); }));
+  bands.forEach(b => watch.observe(b.parentNode)); watch.observe(badge.parentNode);
   let last = performance.now(), lastY = scrollY, speed = 0;
   const tick = t => {
     const dt = Math.min(50, t - last) / 1000; last = t;
@@ -235,8 +294,8 @@ if (!calm) {
         roomEl.style.perspectiveOrigin = `${50 + eye.x * 16}% ${50 + eye.y * 16}%`;
         hero(part($('top')));
       }
-      bands.forEach(b => { const a = b.getAnimations()[0]; if (a) a.playbackRate = 1 + Math.abs(v) * 5; b.parentNode.style.setProperty('--lean', `${-v * 9}deg`); });
-      badge.style.transform = `rotate(${v * 180}deg)`;
+      bands.forEach(b => { if (!onScreen.has(b.parentNode)) return; const a = b.getAnimations()[0]; if (a) a.playbackRate = 1 + Math.abs(v) * 5; b.parentNode.style.setProperty('--lean', `${-v * 9}deg`); });
+      if (onScreen.has(badge.parentNode)) badge.style.transform = `rotate(${v * 180}deg)`;
     }
     lastY = scrollY; requestAnimationFrame(tick);
   };
