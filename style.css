@@ -31,26 +31,22 @@ svg text{font-family:var(--big);font-weight:700}
 #bar i{display:block;height:100%;background:var(--red);box-shadow:0 0 10px var(--red);transform-origin:top;transform:scaleY(0)}
 
 .hero{height:280vh}
-.stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:#050505;--z:0vw;--d:62vw}
-.room{position:absolute;inset:0;perspective:60vw}
-.ring{transform-style:preserve-3d}
-.wall{position:absolute;will-change:transform;display:flex;flex-direction:column;gap:1vw;background:var(--dots);border:2px solid #8a1420;box-shadow:inset 0 0 60px #4a0b12}
-.ceil,.floor{left:0;width:100%;height:62vw;padding:1.5vw 2vw}
-.left,.right{top:0;height:100%;width:62vw;padding:4vh 2vw}
-.wall svg[data-fit]{flex:1;height:0}
-.ceil{top:0;transform-origin:top;transform:translateZ(var(--z)) rotateX(-90deg)}
-.floor{bottom:0;transform-origin:bottom;transform:translateZ(var(--z)) rotateX(90deg)}
-.left{left:0;transform-origin:left;transform:translateZ(var(--z)) rotateY(90deg)}
-.left p{font:500 2.4vw var(--mono);text-transform:uppercase}
-.right{right:0;transform-origin:right;transform:translateZ(var(--z)) rotateY(-90deg);flex-direction:row;padding:0;overflow:hidden;background:radial-gradient(circle at 70% 45%,#7d121de6,#7d121d00 62%)}
-.rt{flex:0 0 38%;display:flex;flex-direction:column;gap:2vh;padding:16vh 0 16vh 2vw}
-.right img{height:112%;width:60%;object-fit:cover;object-position:50% 0;margin-top:3vh}
-.front{display:none}
-.back{inset:0;transform:translateZ(calc(var(--z) - var(--d)))}
-.orbit{position:absolute;inset:0;perspective:60vw}
-#words{position:absolute;inset:4vh 0;width:100%;height:92vh;fill:var(--ink)}
-.ring{position:absolute;left:50%;top:50%;opacity:0}
-.ring img{position:absolute;backface-visibility:hidden;max-width:none;width:15vw;height:15vw;left:-7.5vw;top:-7.5vw;object-fit:cover;border:1px solid var(--red)}
+.stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:radial-gradient(circle at 50% 60%,#4a0b12,#0a0a0a00 58%),var(--dots),#050505;--c:min(34vw,50vh);--o:0}
+/* Opening cube: --c is its size, --o runs 0 to 1 as it opens (script.js, "Hero") */
+.name{position:absolute;inset:3vh 3vw auto;height:min(25vw,37vh);display:flex;gap:2.5vw}
+.name svg{height:100%;flex:4}.name svg+svg{flex:5.4}
+.scene{position:absolute;left:50%;top:60%;width:0;height:0;perspective:1400px}
+.cube{position:absolute;transform-style:preserve-3d;will-change:transform}
+.face{position:absolute;width:var(--c);height:var(--c);left:calc(var(--c)/-2);top:calc(var(--c)/-2);overflow:hidden;backface-visibility:hidden;border:2px solid var(--red);background:#1c1c1c;transform:rotateY(calc(var(--n)*90deg)) translateZ(calc(var(--c)/2 + var(--o)*46vw))}
+.face:nth-child(1){--n:0}.face:nth-child(2){--n:1}.face:nth-child(3){--n:2}.face:nth-child(4){--n:3}
+.face img{width:100%;height:100%;object-fit:cover}
+.face::after{content:'';position:absolute;inset:0;background:#000;opacity:var(--dark,0)}
+.face.me{background:linear-gradient(90deg,var(--ink) 12%,var(--red) 12% 30%,var(--ink) 30%)}
+.face.me img{height:96%;margin-top:4%;object-position:50% 0}
+.face.top{transform:rotateX(90deg) translateZ(calc(var(--c)/2 + var(--o)*46vw));background:var(--red);color:var(--bg);padding:6%;display:flex;flex-direction:column;gap:6%}
+.face.top svg{flex:1;height:0}
+.core{position:absolute;inset:0 6vw;display:grid;place-content:center;text-align:center;font:700 clamp(46px,8.4vw,150px)/1.12 var(--big);text-transform:uppercase;text-wrap:balance;opacity:0}.core b{color:var(--red);display:block}
+.which{position:absolute;left:3vw;bottom:24px;max-width:26vw}
 #hint{position:absolute;left:50%;bottom:20px;translate:-50%;background:var(--red);color:var(--bg);padding:7px 14px}
 
 .marq{overflow:hidden;background:#1f1f1f;color:var(--ink);font:700 clamp(54px,9vw,124px)/1.25 var(--big);text-transform:uppercase;white-space:nowrap}
@@ -220,15 +216,11 @@ html.intro body::before{content:'';position:fixed;inset:0;z-index:50;background:
  .cmp>div{grid-template-columns:repeat(2,minmax(0,1fr))}.cmp h4{grid-area:1/1/2/3;padding:9px}.cmp p.p{padding:14px 12px 16px 0;text-align:left;font-size:16px}.cmp p.p:last-child{padding:14px 0 16px 12px;border-left:1px solid var(--line)}
  .lab{grid-template-columns:minmax(0,1fr)}.who,.pad{display:none}
  .con{grid-template-columns:minmax(0,1fr)}.pic{min-height:420px}
- .room,.orbit{perspective:100vw}.stage{--d:103vw}.ceil,.floor{height:103vw}.left,.right{width:103vw}
- #words{inset:12vh 0;height:76vh}
- .ring img{width:30vw;height:30vw;left:-15vw;top:-15vw}
 }
-/* Upright phones: the side wall squeezes a photo, so here it faces the visitor instead */
 @media(max-width:860px) and (orientation:portrait){
- #words{inset:calc(3% + 9%*var(--e,0)) 0 auto;height:calc(52% + 24%*var(--e,0))}
- .right img{display:none}.rt{flex:1;padding:4vh 2vw}
- .front{display:block;position:absolute;left:50%;bottom:0;height:46%;width:auto;max-width:none;translate:-50%;transform:translateZ(calc(var(--z)*.5));transform-origin:bottom;opacity:calc(1 - (var(--e,0) - .1)*3);filter:drop-shadow(0 0 28px #000)}
+ .stage{--c:min(64vw,40vh)}.scene{top:62%}
+ .name{flex-direction:column;gap:1.2vh;height:35vh;right:3vw;top:78px}.name svg,.name svg+svg{flex:1;height:0}
+ .which{left:0;right:0;bottom:70px;max-width:none;padding-inline:20px;text-align:center}
 }
 @media(max-width:860px) and (orientation:portrait){#viewer[open]{grid-template:auto minmax(0,1fr) auto auto/minmax(0,1fr);gap:14px}#vCount,#vClose{grid-area:1/1}#vStage{grid-area:2/1}#vInfo{grid-area:3/1}.vnav{grid-area:4/1}}
 @media(max-width:560px){.facts{gap:10px}.facts p{font-size:13px}.ln{grid-template-columns:minmax(0,1fr);gap:2px}legend{float:none;padding-bottom:8px}.tag span{display:none}.big u{-webkit-text-stroke-width:1.5px}}

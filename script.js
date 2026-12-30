@@ -43,7 +43,8 @@ const steps = [
   ['Design', 'Canva graphics, CapCut reels and captions.'],
   ['Publish', 'Posts go out on time, then we look at the response.']
 ];
-const lines = ['ASRA IMTIAZ', 'CREATES', 'SOCIAL', 'CONTENT', 'FOR', 'HEALTHCARE', 'RETAIL', 'AND', 'NEWS', 'BRANDS'];
+// The four sides of the opening cube, in the order they turn to the front (pictures are in index.html)
+const sides = ['Social media manager and designer', 'Eyesential Eyewear, offer post', 'If the Queen had Instagram, cover', 'Eyesential Eyewear, question post'];
 
 // ---------- Lettering stretched to fill its box ----------
 const fit = s => {
@@ -60,42 +61,25 @@ all('.torn').forEach((s, n) => {
 });
 
 // ---------- Hero ----------
-const words = $('words'), rings = all('.ring'), stage = $('room').parentNode, wordEls = [], sides = all('.ceil,.floor,.left,.right'), front = document.querySelector('.front');
-words.innerHTML = lines.map(() => '<text font-size="66" lengthAdjust="spacingAndGlyphs"></text>'.repeat(2)).join('');
-wordEls.push(...all('text', words));
-wordEls.forEach((t, i) => { t.textContent = lines[i >> 1]; t.setAttribute('y', 62 + (i >> 1) * 63); });
-// Two copies of the ring: the far half sits behind the words, the near half in front
-rings.forEach((g, far) => { g.innerHTML = [...work, ...work].map((w, i) => `<img src="img/${w[0]}" alt="" style="transform:rotateY(${i * 360 / 14}deg) translateZ(var(--r)) rotateY(${far ? 0 : 180}deg)">`).join(''); });
-let enter = 0; // the intro starts the camera deep in the room and pulls it back
-let wasSmall;
+const stage = $('cube').closest('.stage'), cube = $('cube'), faces = all('.face:not(.top)', cube), names = all('.name svg'), core = $('core');
+const eye = { x: 0, y: 0, tx: 0, ty: 0 }; // where the mouse is, eased
+let enter = 0; // the intro starts with the cube small and turned away
 let time = 0; // seconds of idle motion, stops with the Pause motion button
-let lastP = -1, skip = false;
+const ease = k => k * k * (3 - 2 * k);
 function hero(p) {
-  const small = innerWidth <= 860, depth = small ? 103 : 62, z = clamp(p / .42), e = z * z * (3 - 2 * z);
-  stage.style.setProperty('--z', `${depth * Math.min(1, e + enter)}vw`);
-  stage.style.setProperty('--e', Math.min(1, e + enter)); // upright phones: words re-centre and the photo fades as the camera moves in
-  $('hint').style.opacity = 1 - clamp(p * 12);
-  if (small !== wasSmall) {
-    wasSmall = small;
-    words.setAttribute('viewBox', small ? '185 0 630 640' : '0 0 1000 640');
-    words.setAttribute('preserveAspectRatio', small ? 'none' : 'xMidYMid meet');
-  }
-  // Off-camera parts are hidden so the browser stops painting them
-  const deep = Math.min(1, e + enter);
-  sides.forEach(w => { w.style.visibility = deep > .995 ? 'hidden' : ''; }); front.style.visibility = deep > .44 ? 'hidden' : '';
-  // Re-measuring the words is the slowest part, so when nobody is scrolling every second frame is enough
-  if (p !== lastP || (skip = !skip)) wordEls.forEach((t, i) => {
-    const row = i >> 1, full = 620 * (.3 + lines[row].length * .064), s = .5 + .3 * Math.sin(p * 11 + row * .38 + time * .9);
-    t.setAttribute('textLength', full * (i % 2 ? 1 - s : s) - 5);
-    t.setAttribute('x', 500 - full / 2 + (i % 2 ? full * s + 5 : 0));
-  });
-  lastP = p;
-  const o = clamp((p - .45) / .15);
-  rings.forEach(g => {
-    g.style.opacity = o; g.style.visibility = o ? 'visible' : 'hidden';
-    g.style.setProperty('--r', small ? '72vw' : '37vw');
-    g.style.transform = `rotateZ(-9deg) rotateX(-8deg) scale3d(.72,.72,.72) rotateY(${p * 420 + time * 7}deg)`;
-  });
+  // One full turn over the first 70%, resting on each side, then the cube opens
+  const t = clamp(p / .7) * 4, i = Math.min(3, Math.floor(t)), turn = i + ease(clamp((t - i - .25) / .75));
+  const open = ease(clamp((p - .7) / .2)), rest = innerWidth <= 860 ? 20 : 26;
+  const yaw = rest - turn * 90 + Math.sin(time * .7) * 7 + eye.x * 24 - enter * 320;
+  cube.style.transform = `scale3d(${Array(3).fill(1 - enter * .85).join()}) rotateX(${-17 + Math.sin(time * .5) * 3 - eye.y * 16}deg) rotateY(${yaw}deg)`;
+  stage.style.setProperty('--o', open);
+  // Sides darken as they turn away from the front
+  faces.forEach((f, n) => f.style.setProperty('--dark', .62 * (1 - Math.max(0, Math.cos((yaw + n * 90) * Math.PI / 180)))));
+  cube.style.opacity = 1 - clamp((open - .45) / .5); cube.style.visibility = open > .96 ? 'hidden' : '';
+  names.forEach((s, n) => { s.style.transform = `translateX(${(n ? 1 : -1) * open * 110}vw)`; });
+  const c = clamp((open - .5) / .5); core.style.opacity = c; core.style.transform = `scale(${.6 + c * .4})`;
+  $('hint').style.opacity = 1 - clamp(p * 12); $('which').style.opacity = 1 - clamp(open * 4);
+  const label = sides[Math.round(turn) % 4]; if ($('which').textContent !== label) $('which').textContent = label;
 }
 
 // ---------- Experience ----------
@@ -265,8 +249,7 @@ if (!calm) {
     el.classList.add('rv', kind, 'pre'); seen.observe(el);
   }));
 
-  // Mouse: look around the room, tilt cards and the current post
-  const eye = { x: 0, y: 0, tx: 0, ty: 0 };
+  // Mouse: turn the cube, tilt cards and the current post
   if (matchMedia('(hover:hover)').matches) {
     addEventListener('pointermove', e => { eye.tx = e.clientX / innerWidth - .5; eye.ty = e.clientY / innerHeight - .5; }, { passive: true });
     all('.edu article, .show img').forEach(el => {
@@ -279,8 +262,8 @@ if (!calm) {
     });
   }
 
-  // Idle loop: hero words and ring drift, big text bands speed up and lean with the scroll
-  const bands = all('.marq div'), badge = document.querySelector('.mid b'), roomEl = $('room');
+  // Idle loop: the cube sways, big text bands speed up and lean with the scroll
+  const bands = all('.marq div'), badge = document.querySelector('.mid b');
   // Anything off screen is left alone
   const onScreen = new Set(), watch = new IntersectionObserver(l => l.forEach(e => { onScreen[e.isIntersecting ? 'add' : 'delete'](e.target); e.target.classList.toggle('off', !e.isIntersecting); }));
   bands.forEach(b => watch.observe(b.parentNode)); watch.observe(badge.parentNode);
@@ -291,7 +274,6 @@ if (!calm) {
       speed += ((scrollY - lastY) - speed) * .12; const v = clamp(speed / 60, -1, 1);
       if (scrollY < $('top').offsetHeight) {
         time += dt; eye.x += (eye.tx - eye.x) * .07; eye.y += (eye.ty - eye.y) * .07;
-        roomEl.style.perspectiveOrigin = `${50 + eye.x * 16}% ${50 + eye.y * 16}%`;
         hero(part($('top')));
       }
       bands.forEach(b => { if (!onScreen.has(b.parentNode)) return; const a = b.getAnimations()[0]; if (a) a.playbackRate = 1 + Math.abs(v) * 5; b.parentNode.style.setProperty('--lean', `${-v * 9}deg`); });
@@ -304,7 +286,7 @@ if (!calm) {
 
 // ---------- Intro screen: about two seconds, any click, key or scroll skips it ----------
 function playIntro() {
-  const el = document.createElement('div'), ease = 'cubic-bezier(.76,0,.2,1)'; let done = false;
+  const el = document.createElement('div'), curve = 'cubic-bezier(.76,0,.2,1)'; let done = false;
   el.id = 'intro';
   const name = w => `<span>${[...w].map(c => `<em>${c}</em>`).join('')}</span>`;
   el.innerHTML = `<div class="cols" aria-hidden="true">${'<i></i>'.repeat(6)}</div><p aria-hidden="true">${name('Asra')}${name('Imtiaz')}</p><b aria-hidden="true">0</b><u></u><button type="button">Skip intro</button>`;
@@ -316,9 +298,9 @@ function playIntro() {
   const leave = () => {
     if (done) return; done = true; skips.forEach(n => removeEventListener(n, leave));
     num.textContent = 100; el.style.pointerEvents = 'none'; el.querySelector('button').remove();
-    letters.forEach((c, i) => c.animate([{ transform: 'none' }, { transform: 'translateY(-115%)' }], { duration: 420, delay: i * 18, easing: ease, fill: 'forwards' }));
+    letters.forEach((c, i) => c.animate([{ transform: 'none' }, { transform: 'translateY(-115%)' }], { duration: 420, delay: i * 18, easing: curve, fill: 'forwards' }));
     [num, bar].forEach(x => x.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }));
-    all('.cols i', el).forEach((c, i) => c.animate([{ transform: 'none' }, { transform: `translateY(${i % 2 ? 101 : -101}%)` }], { duration: 800, delay: 300 + i * 60, easing: ease, fill: 'forwards' }));
+    all('.cols i', el).forEach((c, i) => c.animate([{ transform: 'none' }, { transform: `translateY(${i % 2 ? 101 : -101}%)` }], { duration: 800, delay: 300 + i * 60, easing: curve, fill: 'forwards' }));
     const z0 = performance.now() + 350, pull = t => { const k = clamp((t - z0) / 1500); enter = .8 * (1 - k) ** 3; ask(); if (k < 1) requestAnimationFrame(pull); };
     requestAnimationFrame(pull); setTimeout(() => el.remove(), 1500);
   };
